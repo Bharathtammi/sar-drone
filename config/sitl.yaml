@@ -1,0 +1,47 @@
+# ArduPilot SITL (e.g. Mission Planner's Simulation tab) with simulated victims.
+# For the real drone on the Raspberry Pi, copy this to drone.yaml and change:
+#   vehicle.connection: "/dev/serial0" (Pixhawk TELEM2 -> Pi UART), baud: 921600
+#   camera.type: esp32, detector.type: yolo, voice.type: dfplayer
+vehicle:
+  type: mavlink
+  connection: "tcp:127.0.0.1:5762"   # Mission Planner SITL second port; or udp:127.0.0.1:14550
+  baud: 57600
+
+search:
+  altitude_m: 50
+  length_m: 200
+  width_m: 200
+  lane_spacing_m: 40
+  speed_m_s: 5
+
+confirm:
+  altitude_m: 15
+  min_detections: 3
+  window_s: 6
+
+hover:
+  altitude_m: 3.5
+  duration_s: 20
+
+safety:
+  min_battery_pct: 30
+  max_altitude_m: 60
+
+camera:
+  type: fake
+  hfov_deg: 66
+  vfov_deg: 52
+
+detector:
+  type: fake
+  victims:
+    - {north_m: 120, east_m: 35}
+    - {north_m: 60,  east_m: 170}
+
+voice:
+  type: console
+
+report:
+  log_file: victims.jsonl
+  udp_host: ""          # ground station laptop IP to receive live alerts
+  udp_port: 5005

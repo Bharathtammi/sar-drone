@@ -1,0 +1,41 @@
+# Built-in simulator: no drone, no SITL. Runs in a few seconds.
+vehicle:
+  type: sim
+
+search:
+  altitude_m: 50
+  length_m: 200
+  width_m: 200
+  lane_spacing_m: 40
+  speed_m_s: 5
+
+confirm:
+  altitude_m: 15
+  min_detections: 3
+  window_s: 6
+
+hover:
+  altitude_m: 3.5      # you can lower to 1.5 (5 ft), but >= 3 m is safer for the person
+  duration_s: 20
+
+safety:
+  min_battery_pct: 30
+  max_altitude_m: 60
+
+camera:
+  type: fake
+  hfov_deg: 66         # OV2640 on ESP32-CAM, standard lens
+  vfov_deg: 52
+
+detector:
+  type: fake
+  confidence: 0.5
+  victims:             # metres north / east of the takeoff point
+    - {north_m: 120, east_m: 35}
+    - {north_m: 60,  east_m: 170}
+
+voice:
+  type: console
+
+report:
+  log_file: victims.jsonl

@@ -1,0 +1,6 @@
+pyyaml>=6.0
+pymavlink>=2.4.40
+pyserial>=3.5
+pytest>=8.0
+# vision (needed on the Raspberry Pi / for real detection):
+#   pip install opencv-python ultralytics
