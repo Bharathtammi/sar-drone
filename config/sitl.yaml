@@ -4,14 +4,14 @@
 #   camera.type: esp32, detector.type: yolo, voice.type: dfplayer
 vehicle:
   type: mavlink
-  connection: "tcp:127.0.0.1:5762"   # Mission Planner SITL second port; or udp:127.0.0.1:14550
+  connection: "tcp:127.0.0.1:5760"   # standalone ArduCopter SITL; Mission Planner SITL uses 5762
   baud: 57600
 
 search:
-  altitude_m: 50
+  altitude_m: 30       # 50 m makes people too small for the camera (docs/detection_results.md)
   length_m: 200
   width_m: 200
-  lane_spacing_m: 40
+  lane_spacing_m: 30   # camera footprint at 30 m is ~39 m wide; 30 m keeps overlap
   speed_m_s: 5
 
 confirm:

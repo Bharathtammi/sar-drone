@@ -1,4 +1,4 @@
-"""Mission configuration, loaded from a YAML file (see config/mission.yaml)."""
+﻿"""Mission configuration, loaded from a YAML file (see config/mission.yaml)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields, is_dataclass
@@ -17,10 +17,10 @@ class VehicleCfg:
 
 @dataclass
 class SearchCfg:
-    altitude_m: float = 50.0
+    altitude_m: float = 30.0
     length_m: float = 200.0       # area extends north of home
     width_m: float = 200.0        # area extends east of home
-    lane_spacing_m: float = 40.0
+    lane_spacing_m: float = 30.0
     speed_m_s: float = 5.0
 
 

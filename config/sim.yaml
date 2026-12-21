@@ -1,12 +1,12 @@
-# Built-in simulator: no drone, no SITL. Runs in a few seconds.
+﻿# Built-in simulator: no drone, no SITL. Runs in a few seconds.
 vehicle:
   type: sim
 
 search:
-  altitude_m: 50
+  altitude_m: 30
   length_m: 200
   width_m: 200
-  lane_spacing_m: 40
+  lane_spacing_m: 30
   speed_m_s: 5
 
 confirm:

@@ -176,8 +176,19 @@ class MavlinkVehicle(Vehicle):
         self.home = (s.lat, s.lon)
         self._set_mode("GUIDED")
         self._wait(lambda: s.mode == "GUIDED", 10, "GUIDED mode")
-        self.master.arducopter_arm()
-        self._wait(lambda: s.armed, 15, "arming (check pre-arm messages)")
+        # Pre-arm checks (EKF converged, home set, accels consistent) often take 30-60 s after boot,
+        # so keep retrying instead of failing on the first refusal.
+        log.info("arming (retrying until pre-arm checks pass)...")
+        deadline = time.monotonic() + 90
+        while not s.armed:
+            if time.monotonic() > deadline:
+                raise TimeoutError("could not arm within 90 s (see autopilot pre-arm messages above)")
+            self.master.arducopter_arm()
+            try:
+                self._wait(lambda: s.armed, 3, "arming")
+            except TimeoutError:
+                pass
+        self.home = (s.lat, s.lon)   # position at arming = home
         log.info("armed at %.6f, %.6f", *self.home)
 
     def takeoff(self, alt_m):
