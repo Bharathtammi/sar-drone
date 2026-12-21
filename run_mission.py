@@ -16,9 +16,9 @@ from sar.perception import FakeCamera, FakeDetector, StreamCamera, YoloDetector
 from sar.vehicle import MavlinkVehicle, SimVehicle
 
 
-def build(cfg):
+def build(cfg, sim_speed=None):
     if cfg.vehicle.type == "sim":
-        clock = SimClock()
+        clock = SimClock(sim_speed)
         vehicle = SimVehicle(clock, speed_m_s=cfg.search.speed_m_s)
     else:
         clock = RealClock()
@@ -41,15 +41,25 @@ def main():
     ap = argparse.ArgumentParser(description="Search-and-rescue drone mission")
     ap.add_argument("-c", "--config", default="config/sim.yaml")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--speed", type=float, default=None,
+                    help="built-in sim only: run N x real time (e.g. 10) instead of instantly, "
+                         "so the ground station map can follow along")
+    ap.add_argument("--gcs", metavar="HOST[:PORT]",
+                    help="send telemetry/victims to this ground station (overrides config)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
 
     cfg = load_config(args.config)
+    if args.gcs:
+        host, _, port = args.gcs.partition(":")
+        cfg.report.udp_host = host
+        if port:
+            cfg.report.udp_port = int(port)
     for w in cfg.validate():
         logging.warning("config: %s", w)
 
-    mission = build(cfg)
+    mission = build(cfg, args.speed)
     try:
         mission.run()
     except KeyboardInterrupt:

@@ -48,14 +48,39 @@ def make_voice(cfg):
 
 
 class Reporter:
-    """Writes each found victim to a JSONL file and (optionally) sends it to the ground station via UDP."""
+    """Writes each found victim to a JSONL file and sends JSON messages to the ground station via UDP.
+
+    Message types (field "type"): plan, telemetry, event, victim. See groundstation/server.py.
+    """
 
     def __init__(self, cfg):
         self.cfg = cfg
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if cfg.udp_host else None
 
+    def _send(self, msg: dict):
+        if not self.sock:
+            return
+        try:
+            self.sock.sendto(json.dumps(msg).encode(), (self.cfg.udp_host, self.cfg.udp_port))
+        except OSError as exc:
+            log.debug("ground station send failed: %s", exc)
+
+    def plan(self, home, waypoints, search_alt, hfov_deg, vfov_deg):
+        self._send({"type": "plan", "home": list(home), "waypoints": [list(w) for w in waypoints],
+                    "search_alt": search_alt, "hfov_deg": hfov_deg, "vfov_deg": vfov_deg})
+
+    def telemetry(self, vstate, mission_state: str, wp_index: int, victims: int):
+        self._send({"type": "telemetry", "lat": vstate.lat, "lon": vstate.lon,
+                    "alt": round(vstate.alt_m, 1), "heading": round(vstate.heading_deg),
+                    "battery": vstate.battery_pct, "mode": vstate.mode, "armed": vstate.armed,
+                    "state": mission_state, "wp": wp_index, "victims": victims})
+
+    def event(self, text: str, level: str = "info"):
+        self._send({"type": "event", "time": time.strftime("%H:%M:%S"), "text": text, "level": level})
+
     def report(self, victim_id: int, lat: float, lon: float, detections: int):
         record = {
+            "type": "victim",
             "id": victim_id,
             "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "lat": round(lat, 7),
@@ -65,10 +90,6 @@ class Reporter:
         }
         with open(self.cfg.log_file, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(record) + "\n")
-        if self.sock:
-            try:
-                self.sock.sendto(json.dumps(record).encode(), (self.cfg.udp_host, self.cfg.udp_port))
-            except OSError as exc:
-                log.warning("could not send report to ground station: %s", exc)
+        self._send(record)
         log.warning("VICTIM #%d at %.7f, %.7f  %s", victim_id, lat, lon, record["map"])
         return record

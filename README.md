@@ -31,7 +31,15 @@ python -m venv .venv
 SITL on Windows: Mission Planner -> Simulation -> Multirotor, then run with `config/sitl.yaml`
 and watch the drone fly in Mission Planner's map.
 
-Found victims are written to `victims.jsonl` (with a Google Maps link) and optionally sent via UDP.
+Found victims are written to `victims.jsonl` (with a Google Maps link) and sent to the ground station.
+
+## Ground station
+Live map (satellite view) of the drone, its camera footprint, trail, search pattern, victims and event log.
+```powershell
+.\.venv\Scripts\python groundstation\server.py                         # then open http://127.0.0.1:8080
+.\.venv\Scripts\python run_mission.py --speed 5 --gcs 127.0.0.1        # demo: sim at 5x real time
+```
+The drone sends JSON over UDP (port 5005): `plan`, `telemetry` (1 Hz), `event`, `victim`.
 
 ## Roadmap
 1. [x] Mission state machine + built-in simulator + tests
@@ -39,7 +47,7 @@ Found victims are written to `victims.jsonl` (with a Google Maps link) and optio
 3. [x] ESP32-CAM firmware (MJPEG stream) - written, not yet flashed
 4. [x] Detection size study: search altitude lowered to 30 m ([results](docs/detection_results.md))
 5. [ ] Train aerial person detector on Colab: [open notebook](https://colab.research.google.com/github/Bharathtammi/sar-drone/blob/main/training/train_person_colab.ipynb)
-6. [ ] Ground station: live map of drone + victims
+6. [x] Ground station: live map of drone + victims
 7. [ ] Bench test on hardware (props off), then tethered / low-altitude field tests
 
 ## Safety

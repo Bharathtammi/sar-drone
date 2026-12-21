@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAR Drone · Ground Station</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #161c24; --line: #263040; --text: #e6edf3; --muted: #8b98a9;
+    --ok: #3fb950; --warn: #d29922; --bad: #f85149; --accent: #58a6ff; --victim: #ff3b30;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { display: grid; grid-template-columns: 1fr 360px; height: 100vh; }
+  #map { height: 100%; background: #0b0e12; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); display: flex;
+    flex-direction: column; min-height: 0; }
+  header { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex;
+    align-items: center; justify-content: space-between; gap: 8px; }
+  header h1 { font-size: 15px; margin: 0; letter-spacing: .02em; }
+  .link { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .dot.stale { background: var(--warn); }
+  section { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    margin: 0 0 8px; font-weight: 600; display: flex; justify-content: space-between; }
+  .state { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600;
+    font-size: 12px; background: #1f2a37; color: var(--accent); letter-spacing: .04em; }
+  .state.RESCUE, .state.CONFIRM, .state.INVESTIGATE { background: #3a1d1d; color: #ffb4ab; }
+  .state.RTL, .state.DONE { background: #2d2614; color: #e3b341; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
+  .kv span { display: block; font-size: 11px; color: var(--muted); }
+  .kv b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: #0b0e12; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .5s; }
+  #victims { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  #victims li { background: #1f1416; border: 1px solid #4a2023; border-radius: 8px; padding: 8px 10px;
+    cursor: pointer; }
+  #victims li:hover { border-color: var(--victim); }
+  #victims .top { display: flex; justify-content: space-between; font-weight: 600; }
+  #victims .coords { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #ffcdc8; }
+  #victims a { color: var(--accent); font-size: 12px; text-decoration: none; margin-right: 10px; }
+  #victims button { background: none; border: 0; color: var(--accent); font-size: 12px; cursor: pointer; padding: 0; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .log { flex: 1; min-height: 0; overflow-y: auto; }
+  #events { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  #events li { padding: 3px 0; border-bottom: 1px dashed #1e2632; display: flex; gap: 8px; }
+  #events time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+  #events li.warning { color: #e3b341; }
+  #events li.victim { color: #ffb4ab; font-weight: 600; }
+  label.follow { font-size: 11px; color: var(--muted); text-transform: none; letter-spacing: 0;
+    display: flex; align-items: center; gap: 4px; font-weight: 400; }
+  #alert { position: fixed; top: 16px; left: calc((100% - 360px) / 2); transform: translateX(-50%);
+    background: var(--victim); color: #fff; padding: 12px 22px; border-radius: 10px; font-weight: 700;
+    font-size: 16px; box-shadow: 0 8px 30px rgba(255, 59, 48, .5); display: none; z-index: 1000; cursor: pointer; }
+  .drone-icon svg { filter: drop-shadow(0 0 3px rgba(0,0,0,.8)); transition: transform .4s; }
+  .victim-icon { width: 26px; height: 26px; border-radius: 50%; background: var(--victim); color: #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 13px; border: 2px solid #fff;
+    animation: pulse 1.6s infinite; }
+  .home-icon { width: 22px; height: 22px; border-radius: 4px; background: #fff; color: #111;
+    display: grid; place-items: center; font-weight: 800; font-size: 12px; border: 2px solid var(--accent); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,59,48,.7); } 70% { box-shadow: 0 0 0 14px rgba(255,59,48,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,59,48,0); } }
+  @media (max-width: 800px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    #alert { left: 50%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="map"></div>
+  <aside>
+    <header>
+      <h1>SAR Drone · Ground Station</h1>
+      <div class="link"><div class="dot" id="linkDot"></div><span id="linkText">no link</span></div>
+    </header>
+    <section>
+      <h2>Mission <label class="follow"><input type="checkbox" id="follow" checked> follow drone</label></h2>
+      <span class="state" id="state">WAITING</span>
+      <div class="grid">
+        <div class="kv"><span>Altitude</span><b id="alt">–</b></div>
+        <div class="kv"><span>Battery</span><b id="batt">–</b><div class="bar"><i id="battBar"></i></div></div>
+        <div class="kv"><span>Flight mode</span><b id="mode">–</b></div>
+        <div class="kv"><span>Search progress</span><b id="wp">–</b></div>
+      </div>
+    </section>
+    <section>
+      <h2>Victims found <span id="vcount">0</span></h2>
+      <ul id="victims"><li class="empty" style="background:none;border:0;cursor:default">None yet</li></ul>
+    </section>
+    <section class="log">
+      <h2>Event log</h2>
+      <ul id="events"></ul>
+    </section>
+  </aside>
+</div>
+<div id="alert"></div>
+
+<script>
+const R = 6378137;
+const $ = id => document.getElementById(id);
+
+// ---------- map ----------
+const map = L.map('map').setView([30.6187, -96.3365], 17);
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { maxZoom: 21, maxNativeZoom: 19, attribution: 'Imagery © Esri' }).addTo(map);
+const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap contributors' });
+L.control.layers({ Satellite: sat, Map: osm }).addTo(map);
+L.control.scale({ imperial: false }).addTo(map);
+
+const layers = {
+  plan: L.polyline([], { color: '#58a6ff', weight: 2, dashArray: '6 6', opacity: .8 }).addTo(map),
+  trail: L.polyline([], { color: '#e3b341', weight: 3, opacity: .9 }).addTo(map),
+  footprint: L.polygon([], { color: '#3fb950', weight: 1, fillOpacity: .12 }).addTo(map),
+  home: null, drone: null, victims: {},
+};
+
+const droneIcon = L.divIcon({ className: 'drone-icon', iconSize: [34, 34], iconAnchor: [17, 17],
+  html: '<svg id="droneSvg" width="34" height="34" viewBox="0 0 34 34"><path d="M17 2 L29 30 L17 23 L5 30 Z" fill="#58a6ff" stroke="#fff" stroke-width="2"/></svg>' });
+
+function offset(lat, lon, n, e) {
+  return [lat + (n / R) * 180 / Math.PI, lon + (e / (R * Math.cos(lat * Math.PI / 180))) * 180 / Math.PI];
+}
+
+let plan = null;
+let follow = true;
+$('follow').onchange = e => follow = e.target.checked;
+map.on('dragstart', () => { follow = false; $('follow').checked = false; });
+
+function applyPlan(p) {
+  plan = p;
+  layers.plan.setLatLngs(p.waypoints);
+  if (layers.home) layers.home.remove();
+  layers.home = L.marker(p.home, { icon: L.divIcon({ className: '', html: '<div class="home-icon">H</div>',
+    iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindTooltip('Home / takeoff').addTo(map);
+  map.fitBounds(layers.plan.getBounds().pad(0.25));
+}
+
+function footprint(t) {
+  if (!plan || t.alt < 1) return [];
+  const w = 2 * t.alt * Math.tan(plan.hfov_deg * Math.PI / 360);
+  const h = 2 * t.alt * Math.tan(plan.vfov_deg * Math.PI / 360);
+  const hd = t.heading * Math.PI / 180;
+  return [[h / 2, -w / 2], [h / 2, w / 2], [-h / 2, w / 2], [-h / 2, -w / 2]].map(([f, r]) =>
+    offset(t.lat, t.lon, f * Math.cos(hd) - r * Math.sin(hd), f * Math.sin(hd) + r * Math.cos(hd)));
+}
+
+let lastTelemetry = 0;
+function applyTelemetry(t, addTrail = true) {
+  lastTelemetry = Date.now();
+  const pos = [t.lat, t.lon];
+  if (!layers.drone) layers.drone = L.marker(pos, { icon: droneIcon, zIndexOffset: 1000 }).addTo(map);
+  layers.drone.setLatLng(pos);
+  const svg = document.getElementById('droneSvg');
+  if (svg) svg.style.transform = `rotate(${t.heading}deg)`;
+  if (addTrail) layers.trail.addLatLng(pos);
+  layers.footprint.setLatLngs(footprint(t));
+  if (follow) map.panTo(pos, { animate: true });
+
+  const st = $('state');
+  st.textContent = t.state; st.className = 'state ' + t.state;
+  $('alt').textContent = t.alt.toFixed(1) + ' m';
+  $('mode').textContent = t.mode + (t.armed ? '' : ' (disarmed)');
+  const b = t.battery;
+  $('batt').textContent = b == null ? '–' : Math.round(b) + ' %';
+  const bar = $('battBar');
+  bar.style.width = (b ?? 0) + '%';
+  bar.style.background = b == null ? 'var(--muted)' : b < 30 ? 'var(--bad)' : b < 50 ? 'var(--warn)' : 'var(--ok)';
+  $('wp').textContent = plan ? `${Math.min(t.wp + 1, plan.waypoints.length)} / ${plan.waypoints.length}` : '–';
+}
+
+function addEvent(ev) {
+  const li = document.createElement('li');
+  if (ev.level) li.className = ev.level;
+  const time = document.createElement('time');
+  time.textContent = ev.time || '';
+  const txt = document.createElement('span');
+  txt.textContent = ev.text;
+  li.append(time, txt);
+  $('events').prepend(li);
+}
+
+function addVictim(v, announce) {
+  if (layers.victims[v.id]) return;
+  layers.victims[v.id] = L.marker([v.lat, v.lon], { zIndexOffset: 900, icon: L.divIcon({ className: '',
+    html: `<div class="victim-icon">${Number(v.id)}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) })
+    .bindPopup(`<b>Victim #${Number(v.id)}</b><br>${v.lat.toFixed(7)}, ${v.lon.toFixed(7)}<br>${Number(v.detections)} detections`)
+    .addTo(map);
+
+  const list = $('victims');
+  if (list.querySelector('.empty')) list.innerHTML = '';
+  const li = document.createElement('li');
+  const coords = `${v.lat.toFixed(7)}, ${v.lon.toFixed(7)}`;
+  li.innerHTML = `<div class="top"><span>Victim #${Number(v.id)}</span><span></span></div>
+    <div class="coords"></div><div><a target="_blank" rel="noopener">Google Maps ↗</a><button>Copy coords</button></div>`;
+  li.querySelector('.top span:last-child').textContent = (v.time || '').slice(11);
+  li.querySelector('.coords').textContent = coords;
+  li.querySelector('a').href = `https://maps.google.com/?q=${v.lat},${v.lon}`;
+  li.querySelector('a').onclick = e => e.stopPropagation();
+  li.querySelector('button').onclick = e => { e.stopPropagation(); navigator.clipboard.writeText(coords); };
+  li.onclick = () => { map.setView([v.lat, v.lon], 19); layers.victims[v.id].openPopup(); };
+  list.prepend(li);
+  $('vcount').textContent = Object.keys(layers.victims).length;
+
+  if (announce) {
+    addEvent({ time: (v.time || '').slice(11), text: `VICTIM #${v.id} confirmed at ${coords}`, level: 'victim' });
+    const a = $('alert');
+    a.textContent = `⚠ Victim #${v.id} found: ${coords}`;
+    a.style.display = 'block';
+    a.onclick = () => { a.style.display = 'none'; li.onclick(); };
+    setTimeout(() => a.style.display = 'none', 8000);
+    beep();
+  }
+}
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.25, 0.5].forEach(t => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.2, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
+    });
+  } catch (e) { /* audio blocked until the user clicks the page */ }
+}
+
+function reset() {
+  layers.trail.setLatLngs([]);
+  Object.values(layers.victims).forEach(m => m.remove());
+  layers.victims = {};
+  $('victims').innerHTML = '<li class="empty" style="background:none;border:0;cursor:default">None yet</li>';
+  $('vcount').textContent = '0';
+  $('events').innerHTML = '';
+}
+
+// ---------- live connection ----------
+const es = new EventSource('/events');
+es.addEventListener('snapshot', e => {
+  const s = JSON.parse(e.data);
+  reset();
+  if (s.plan) applyPlan(s.plan);
+  layers.trail.setLatLngs(s.trail);
+  s.events.forEach(addEvent);
+  s.victims.forEach(v => addVictim(v, false));
+  if (s.telemetry) applyTelemetry(s.telemetry, false);
+});
+es.addEventListener('plan', e => { reset(); applyPlan(JSON.parse(e.data)); follow = true; $('follow').checked = true; });
+es.addEventListener('telemetry', e => applyTelemetry(JSON.parse(e.data)));
+es.addEventListener('event', e => addEvent(JSON.parse(e.data)));
+es.addEventListener('victim', e => addVictim(JSON.parse(e.data), true));
+
+setInterval(() => {
+  const age = (Date.now() - lastTelemetry) / 1000;
+  const dot = $('linkDot'), txt = $('linkText');
+  if (es.readyState !== 1) { dot.className = 'dot'; txt.textContent = 'server offline'; }
+  else if (!lastTelemetry) { dot.className = 'dot'; txt.textContent = 'waiting for drone'; }
+  else if (age < 3) { dot.className = 'dot ok'; txt.textContent = 'live'; }
+  else { dot.className = 'dot stale'; txt.textContent = `no telemetry ${Math.round(age)} s`; }
+}, 1000);
+</script>
+</body>
+</html>

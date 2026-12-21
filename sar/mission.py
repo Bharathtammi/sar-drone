@@ -39,16 +39,19 @@ class RealClock:
 
 
 class SimClock:
-    """Instant clock for simulation: sleep() just advances time."""
+    """Simulation clock. speed=None: instant (tests). speed=N: runs N times faster than real time."""
 
-    def __init__(self):
+    def __init__(self, speed: float | None = None):
         self.t = 0.0
+        self.speed = speed
 
     def now(self):
         return self.t
 
     def sleep(self, dt):
         self.t += dt
+        if self.speed:
+            time.sleep(dt / self.speed)
 
 
 @dataclass
@@ -69,6 +72,7 @@ class Candidate:
 
 class Mission:
     TICK_S = 0.2
+    TELEMETRY_S = 1.0
 
     def __init__(self, cfg, vehicle, camera, detector, voice, reporter, clock=None):
         self.cfg = cfg
@@ -94,6 +98,7 @@ class Mission:
     def _enter(self, state: State):
         if state != self.state:
             log.info("[%7.1fs] %s -> %s", self.clock.now(), self.state and self.state.value, state.value)
+            self.reporter.event(f"{self.state.value if self.state else 'START'} → {state.value}")
         self.state = state
         self.state_entered = self.clock.now()
         getattr(self, f"_on_enter_{state.value.lower()}", lambda: None)()
@@ -142,20 +147,33 @@ class Mission:
                                                     self.cfg.search.width_m,
                                                     self.cfg.search.lane_spacing_m)]
         log.info("search pattern: %d waypoints", len(self.waypoints))
+        self.reporter.plan(home, self.waypoints, self.cfg.search.altitude_m,
+                           self.cfg.camera.hfov_deg, self.cfg.camera.vfov_deg)
         self._enter(State.TAKEOFF)
         start = self.clock.now()
+        last_tm = -1e9
         while self.state != State.DONE:
             self.v.update()
             self.step()
+            if self.clock.now() - last_tm >= self.TELEMETRY_S:
+                last_tm = self.clock.now()
+                self._send_telemetry()
             if self.clock.now() - start > max_duration_s and self.state != State.RTL:
                 self._abort("mission time limit reached")
             self.clock.sleep(self.TICK_S)
-        log.info("mission finished: %d victim(s) found%s", len(self.victims),
-                 f", aborted: {self.abort_reason}" if self.abort_reason else "")
+        self._send_telemetry()
+        summary = f"mission finished: {len(self.victims)} victim(s) found" + \
+            (f", aborted: {self.abort_reason}" if self.abort_reason else "")
+        log.info(summary)
+        self.reporter.event(summary, "warning" if self.abort_reason else "info")
         return self.victims
+
+    def _send_telemetry(self):
+        self.reporter.telemetry(self.v.state, self.state.value, self.wp_index, len(self.victims))
 
     def _abort(self, reason):
         log.warning("ABORT: %s -> RTL", reason)
+        self.reporter.event(f"ABORT: {reason}, returning home", "warning")
         self.abort_reason = reason
         self._enter(State.RTL)
 
@@ -236,6 +254,7 @@ class Mission:
             self._enter(State.RESCUE)
         elif self._elapsed() > self.cfg.confirm.window_s:
             log.info("not confirmed (%d hits in %d frames): false alarm", len(c.hits), c.frames)
+            self.reporter.event(f"false alarm rejected ({len(c.hits)}/{c.frames} frames)")
             self.false_alarms.append((c.lat, c.lon))
             self._enter(State.RESUME)
 
