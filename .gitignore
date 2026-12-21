@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 victims.jsonl
 *.pt
+firmware/esp32cam/include/secrets.h
+firmware/esp32cam/.pio/
+firmware/esp32cam/.vscode/
