@@ -1,0 +1,20 @@
+{
+  "model": "C:/Users/bhara/sar-tools/yolov8n.pt",
+  "altitude_m": 30,
+  "conf": 0.35,
+  "world_m": [
+    120,
+    120
+  ],
+  "labelled_people": 39,
+  "victims_reported": 3,
+  "people_pinpointed_5m": 3,
+  "people_located_within_15m": 14,
+  "false_victims": 0,
+  "false_alarms_rejected": 13,
+  "median_position_error_m": 0.96,
+  "frames": 1079,
+  "frames_with_detections": 139,
+  "detector_ms_per_frame": 54,
+  "mission_time_min": 10.0
+}

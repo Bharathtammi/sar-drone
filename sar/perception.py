@@ -101,14 +101,18 @@ class YoloDetector:
         from ultralytics import YOLO
         self.model = YOLO(cfg.model)
         self.conf = cfg.confidence
+        self.imgsz = cfg.imgsz
+        self.classes = None if getattr(self.model, "names", {}) == {0: "person"} else [0]
+        self.last = []   # detections of the last frame, for debugging / visualisation
 
     def detect(self, frame) -> list[Detection]:
         if frame is None:
             return []
         h, w = frame.shape[:2]
-        result = self.model(frame, classes=[0], conf=self.conf, verbose=False)[0]
+        result = self.model(frame, imgsz=self.imgsz, classes=self.classes, conf=self.conf, verbose=False)[0]
         out = []
         for box in result.boxes:
             x1, y1, x2, y2 = box.xyxy[0].tolist()
             out.append(Detection(float(box.conf[0]), (x1 + x2) / 2 / w, (y1 + y2) / 2 / h))
+        self.last = [(b.xyxy[0].tolist(), float(b.conf[0])) for b in result.boxes]
         return out

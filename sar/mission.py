@@ -133,9 +133,9 @@ class Mission:
         return out
 
     def _is_known(self, lat, lon):
-        r = self.cfg.confirm.dedupe_radius_m
-        known = [(v.lat, v.lon) for v in self.victims] + self.false_alarms
-        return any(geo.distance_m(lat, lon, a, b) < r for a, b in known)
+        c = self.cfg.confirm
+        return (any(geo.distance_m(lat, lon, v.lat, v.lon) < c.dedupe_radius_m for v in self.victims)
+                or any(geo.distance_m(lat, lon, a, b) < c.false_alarm_radius_m for a, b in self.false_alarms))
 
     # ------------------------------------------------------------------ main loop
     def run(self, max_duration_s: float = 3600):

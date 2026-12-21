@@ -8,3 +8,4 @@ firmware/esp32cam/.pio/
 firmware/esp32cam/.vscode/
 models/
 gcs_victims.jsonl
+docs/replay/victims.jsonl

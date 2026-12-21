@@ -28,6 +28,28 @@ Precision ~89 %. Speed on the laptop CPU: 30 ms (640), 92 ms (1280).
 | 30 m | 800×600         | 21 | ~35 px | ~10 px |
 | 20 m | 800×600         | 31 | ~52 px | ~15 px |
 
+## Replay test: full mission over real drone photos
+`tools/replay_test.py` stitches 12 labelled VisDrone photos into a 120 × 120 m world (scaled with cars
+as a 4.5 m ruler), renders what the ESP32-CAM would see from the simulated drone (800×600, JPEG,
+sensor noise) and runs the real detector inside the unchanged mission code.
+
+![Replay world: green/orange circles = labelled people (located / missed), red X = reported victims](replay/world.jpg)
+
+| stock YOLOv8n, 30 m | false-alarm exclusion 15 m | 5 m (current) |
+|---|---|---|
+| people located (of 39) | 12 | **14** |
+| false victims reported | 1 | **0** |
+| false alarms checked and rejected | 8 | 13 |
+| mission time | 9.0 min | 10.0 min |
+| detector time per frame (laptop CPU) | 55 ms | 54 ms |
+
+Findings:
+* Rejected false alarms used to block a 15 m radius for the rest of the mission — ~40 % of the area
+  after 8 of them, hiding real people. Now 5 m (false alarms recur on the same object).
+* A persistent look-alike can still pass the 15 m confirmation; a snapshot sent to the operator for a
+  final yes/no would catch it.
+* With the stock model only ~1/3 of people are found: **the detector, not the mission logic, is the bottleneck.**
+
 ## Conclusions
 1. At 50 m with SVGA and the stock model, a lying person is found in roughly 1 frame in 5,
    a standing one essentially never. Several frames per pass help, but this is not reliable enough.

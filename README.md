@@ -49,6 +49,7 @@ Checked every 0.2 s, before anything else:
 | **Two-stage confirmation** (15 m, ≥40 % of frames) | In simulation, three random false hits were enough to "confirm" a victim. Real people are seen in most frames, noise is not. |
 | Report GPS **before** descending | The position reaches the ground station even if something goes wrong lower down. |
 | Hover at **3.5 m** (configurable, min 1.5 m) | Rotor downwash and debris at 1.5 m can hurt an injured person. |
+| False alarms block only **5 m**, victims 15 m | The [replay test](docs/detection_results.md#replay-test-full-mission-over-real-drone-photos) (real photos, real YOLO) showed a 15 m block around rejected false alarms hid ~40 % of the area; fixing it found more people and reported no false victims in that run. |
 | **Battery-endurance check** on the plan | In ArduPilot SITL a 200 × 200 m search ran the battery to 29 % before finishing. The planner now warns when a pattern exceeds one battery. |
 | Camera streams raw JPEG, **no on-chip AI** | The original on-ESP32 face-recognition firmware streamed ~10–14 KB/s; streaming JPEG frames directly is several times faster. |
 
@@ -93,7 +94,7 @@ groundstation/  ground station server + map page
 firmware/       ESP32-CAM streaming firmware (PlatformIO)
 deploy/         Raspberry Pi setup script + systemd service, Pixhawk parameter file
 training/       Colab notebook: aerial person detector
-tools/          detection size study, demo recorder
+tools/          detection size study, replay test (real photos + real YOLO), demo recorder
 docs/           results and demo
 tests/          unit + full-mission simulation tests
 ```
@@ -106,8 +107,9 @@ tests/          unit + full-mission simulation tests
 5. [ ] Train aerial person detector on Colab — [open in Colab](https://colab.research.google.com/github/Bharathtammi/sar-drone/blob/main/training/train_person_colab.ipynb)
 6. [x] Ground station: live map and victim alerts
 7. [x] Raspberry Pi setup kit: wiring, setup script, service, Pixhawk params; pilot-switch start tested in SITL
-8. [ ] Bench test on hardware (props off)
-9. [ ] Tethered / low-altitude field tests
+8. [x] Replay test: full mission over real labelled drone photos with real YOLO
+9. [ ] Bench test on hardware (props off)
+10. [ ] Tethered / low-altitude field tests
 
 ## Safety
 * Configure the Pixhawk geofence (`FENCE_ENABLE`, `FENCE_ALT_MAX=60`) and battery failsafe — don't rely only on this code.

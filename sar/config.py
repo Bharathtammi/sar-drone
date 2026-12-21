@@ -35,7 +35,10 @@ class ConfirmCfg:
     min_frames: int = 10            # look at least this many frames before deciding
     min_hit_ratio: float = 0.4      # a real person is seen in most frames; random false hits are not
     window_s: float = 6.0
-    dedupe_radius_m: float = 15.0   # ignore detections this close to a known victim / false alarm
+    dedupe_radius_m: float = 15.0   # ignore detections this close to a confirmed victim (same group)
+    # Ignore detections this close to a rejected false alarm. Small on purpose: false alarms recur on the
+    # same object, and the replay test showed a 15 m radius blanked ~40 % of the area, hiding real people.
+    false_alarm_radius_m: float = 5.0
     refine_radius_m: float = 10.0   # detections within this radius refine the victim position
 
 
@@ -78,6 +81,7 @@ class DetectorCfg:
     type: str = "fake"            # fake | yolo
     confidence: float = 0.5
     model: str = "yolov8n.pt"
+    imgsz: int = 800              # match the camera width (SVGA 800 px) so people are not shrunk
     # fake detector only
     victims: list[FakeVictim] = field(default_factory=list)
     detect_prob: float = 0.7
