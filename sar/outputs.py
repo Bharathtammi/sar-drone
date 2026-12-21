@@ -56,6 +56,9 @@ class Reporter:
     def __init__(self, cfg):
         self.cfg = cfg
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if cfg.udp_host else None
+        if self.sock:
+            # allows udp_host to be a broadcast address (e.g. 10.42.0.255 = every laptop on the drone's hotspot)
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
 
     def _send(self, msg: dict):
         if not self.sock:

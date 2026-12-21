@@ -1,0 +1,49 @@
+# REAL DRONE (runs on the Raspberry Pi). See docs/raspberry_pi_setup.md before flying.
+vehicle:
+  type: mavlink
+  connection: "/dev/serial0"     # Pixhawk TELEM2 -> Pi GPIO14/15
+  baud: 921600                    # must match SERIAL2_BAUD=921 on the Pixhawk
+  start_trigger: guided_switch    # never self-start: the pilot flips the RC mode switch to GUIDED
+
+search:
+  altitude_m: 30
+  length_m: 100
+  width_m: 100
+  lane_spacing_m: 30
+  speed_m_s: 4
+
+confirm:
+  altitude_m: 15
+  min_detections: 3
+  window_s: 8
+
+hover:
+  altitude_m: 3.5
+  duration_s: 20
+
+safety:
+  min_battery_pct: 35
+  max_altitude_m: 40              # keep below the Pixhawk fence (FENCE_ALT_MAX)
+  max_search_time_s: 240          # measure your real endurance and update this
+
+camera:
+  type: esp32
+  url: "http://sarcam.local:81/stream"
+  hfov_deg: 66
+  vfov_deg: 52
+
+detector:
+  type: yolo
+  model: "models/person.pt"       # aerial-trained model from training/train_person_colab.ipynb
+  confidence: 0.4
+
+voice:
+  type: dfplayer
+  port: "/dev/ttyUSB0"            # DFPlayer Mini via a USB-serial adapter
+  track: 1
+  volume: 30
+
+report:
+  log_file: "logs/victims.jsonl"  # relative to the repo (the service's working directory)
+  udp_host: "10.42.0.255"         # broadcast to every laptop on the drone's Wi-Fi hotspot
+  udp_port: 5005

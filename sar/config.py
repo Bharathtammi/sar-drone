@@ -14,6 +14,9 @@ class VehicleCfg:
     connection: str = "udp:127.0.0.1:14550"    # SITL; on the Pi e.g. "/dev/serial0"
     baud: int = 57600
     sim_home: list[float] = field(default_factory=lambda: [30.6187, -96.3365])  # built-in sim takeoff point
+    # auto:           the code switches to GUIDED and arms by itself (simulators only)
+    # guided_switch:  wait until the PILOT flips the RC mode switch to GUIDED, then arm and take off
+    start_trigger: str = "auto"
 
 
 @dataclass

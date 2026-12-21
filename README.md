@@ -1,5 +1,7 @@
 ﻿# Search & Rescue Drone
 
+[![tests](https://github.com/Bharathtammi/sar-drone/actions/workflows/tests.yml/badge.svg)](https://github.com/Bharathtammi/sar-drone/actions/workflows/tests.yml)
+
 Autonomous search for missing people: fly a search grid at 30 m, detect a person, confirm at 15 m,
 send their GPS position to the ground station, descend to hover height and play a voice message.
 
@@ -26,13 +28,14 @@ ESP32-CAM ──MJPEG over Wi-Fi──▶ Raspberry Pi (companion computer)
 | ESP32-CAM (AI-Thinker, OV2640) | Camera, streams MJPEG to the Pi (Pi acts as Wi-Fi hotspot) |
 | DFPlayer Mini + speaker | "I'm here to rescue you" message (`0001.mp3` on the SD card) |
 
-Pixhawk TELEM2 → Pi UART (`/dev/serial0`): set `SERIAL2_PROTOCOL=2`, `SERIAL2_BAUD=921`.
+Wiring, Pi setup script, Pixhawk parameters and bench-test procedure: **[docs/raspberry_pi_setup.md](docs/raspberry_pi_setup.md)**.
 
 ## Mission flow
 ```
 TAKEOFF → SEARCH @30 m → INVESTIGATE (fly over, descend to 15 m) → CONFIRM (≥3 hits in ≥40 % of frames)
         → RESCUE (report GPS, hover 3.5 m, voice) → RESUME (climb straight up) → SEARCH … → RTL
 ```
+On the real drone the mission **never starts by itself**: it waits until the pilot flips the RC mode switch into GUIDED.
 Checked every 0.2 s, before anything else:
 * the pilot switches out of GUIDED → the mission stops commanding immediately (pilot has control)
 * battery below 30 % → return to launch
@@ -53,7 +56,7 @@ Checked every 0.2 s, before anything else:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python -m pytest                              # 14 tests
+.\.venv\Scripts\python -m pytest                              # 18 tests (also run on GitHub, with a firmware build)
 .\.venv\Scripts\python run_mission.py                         # built-in simulator (runs instantly)
 ```
 Found victims are written to `victims.jsonl` (with a Google Maps link) and sent to the ground station.
@@ -85,9 +88,10 @@ Re-record the README demo (ground station running, uses the installed Edge brows
 ## Project layout
 ```
 sar/            mission state machine, vehicle (MAVLink + simulator), perception, outputs, geometry
-config/         sim.yaml (built-in simulator), sitl.yaml (ArduPilot SITL / template for the real drone)
+config/         sim.yaml (built-in simulator), sitl.yaml (ArduPilot SITL), drone.yaml (real drone)
 groundstation/  ground station server + map page
 firmware/       ESP32-CAM streaming firmware (PlatformIO)
+deploy/         Raspberry Pi setup script + systemd service, Pixhawk parameter file
 training/       Colab notebook: aerial person detector
 tools/          detection size study, demo recorder
 docs/           results and demo
@@ -101,8 +105,9 @@ tests/          unit + full-mission simulation tests
 4. [x] Detection size study → search altitude 30 m
 5. [ ] Train aerial person detector on Colab — [open in Colab](https://colab.research.google.com/github/Bharathtammi/sar-drone/blob/main/training/train_person_colab.ipynb)
 6. [x] Ground station: live map and victim alerts
-7. [ ] Raspberry Pi setup, bench test on hardware (props off)
-8. [ ] Tethered / low-altitude field tests
+7. [x] Raspberry Pi setup kit: wiring, setup script, service, Pixhawk params; pilot-switch start tested in SITL
+8. [ ] Bench test on hardware (props off)
+9. [ ] Tethered / low-altitude field tests
 
 ## Safety
 * Configure the Pixhawk geofence (`FENCE_ENABLE`, `FENCE_ALT_MAX=60`) and battery failsafe — don't rely only on this code.

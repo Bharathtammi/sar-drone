@@ -22,7 +22,7 @@ def build(cfg, sim_speed=None):
         vehicle = SimVehicle(clock, home=tuple(cfg.vehicle.sim_home), speed_m_s=cfg.search.speed_m_s)
     else:
         clock = RealClock()
-        vehicle = MavlinkVehicle(cfg.vehicle.connection, cfg.vehicle.baud)
+        vehicle = MavlinkVehicle(cfg.vehicle.connection, cfg.vehicle.baud, cfg.vehicle.start_trigger)
 
     if cfg.camera.type == "esp32":
         camera = StreamCamera(cfg.camera.url)

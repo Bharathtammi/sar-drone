@@ -1,4 +1,4 @@
-import math
+﻿import math
 from pathlib import Path
 
 import pytest
@@ -58,7 +58,7 @@ def test_warns_when_search_exceeds_battery():
 
 
 def test_shipped_configs_load():
-    for name in ("sim.yaml", "sitl.yaml"):
+    for name in ("sim.yaml", "sitl.yaml", "drone.yaml"):
         load_config(ROOT / "config" / name).validate()
 
 
@@ -102,6 +102,22 @@ def test_low_battery_triggers_rtl(tmp_path):
     m.run()
     assert m.abort_reason.startswith("battery")
     assert not m.v.state.armed
+
+
+def test_pilot_takeover_during_takeoff_stops_mission(tmp_path):
+    m = make_mission(tmp_path, [])
+    orig_step = m.step
+
+    def step():
+        if m.state == State.TAKEOFF and m.v.state.alt_m > 5:
+            m.v.state.mode = "LOITER"
+        orig_step()
+
+    m.step = step
+    m.run()
+    assert m.state == State.DONE
+    assert "LOITER" in m.abort_reason
+    assert m.v.state.alt_m < 10, "mission must stop commanding the climb once the pilot takes over"
 
 
 def test_pilot_takeover_stops_mission(tmp_path):

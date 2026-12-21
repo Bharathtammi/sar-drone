@@ -180,7 +180,7 @@ class Mission:
     def step(self):
         s = self.v.state
         if self.state not in (State.RTL, State.DONE):
-            if self.state != State.TAKEOFF and s.mode != "GUIDED":
+            if s.mode != "GUIDED":
                 log.warning("mode changed to %s by pilot/autopilot: mission stops commanding", s.mode)
                 self.abort_reason = f"mode changed to {s.mode}"
                 self._enter(State.DONE)

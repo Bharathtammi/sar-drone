@@ -1,0 +1,18 @@
+[Unit]
+Description=SAR drone mission (waits for the pilot to select GUIDED before doing anything)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/.venv/bin/python -u run_mission.py -c config/drone.yaml
+# After a mission ends (or fails) start again and wait for the next GUIDED switch.
+# The start trigger needs a switch *transition* into GUIDED, so a restart never relaunches by itself.
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

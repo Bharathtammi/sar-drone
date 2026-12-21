@@ -15,6 +15,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -m pytest -v
+      - run: bash -n deploy/pi/setup.sh
 
   firmware:
     runs-on: ubuntu-latest

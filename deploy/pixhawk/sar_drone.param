@@ -1,0 +1,28 @@
+# ArduCopter parameters for the SAR drone. Load in Mission Planner:
+#   CONFIG > Full Parameter List > Load from file > Write Params, then reboot the Pixhawk.
+# Review every value for YOUR airframe first. Battery voltages are NOT set here: set
+# BATT_LOW_VOLT / BATT_CRT_VOLT for your pack (e.g. 4S LiPo: 14.0 / 13.6).
+#
+# --- companion computer (Raspberry Pi) on TELEM2 ---
+SERIAL2_PROTOCOL,2
+SERIAL2_BAUD,921
+#
+# --- geofence: the hard limit, independent of the Pi's code ---
+FENCE_ENABLE,1
+FENCE_TYPE,3
+FENCE_ALT_MAX,45
+FENCE_RADIUS,250
+FENCE_MARGIN,5
+FENCE_ACTION,1
+#
+# --- failsafes ---
+FS_THR_ENABLE,1
+BATT_FS_LOW_ACT,2
+BATT_FS_CRT_ACT,1
+#
+# --- return to launch ---
+RTL_ALT,2500
+RTL_LOIT_TIME,2000
+#
+# --- navigation speed (cm/s), matches search.speed_m_s ---
+WPNAV_SPEED,400

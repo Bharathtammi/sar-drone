@@ -106,7 +106,10 @@ class SimVehicle(Vehicle):
 class MavlinkVehicle(Vehicle):
     """ArduCopter over MAVLink. Works with a Pixhawk (serial/telemetry) or ArduPilot SITL."""
 
-    def __init__(self, connection: str, baud: int = 57600):
+    def __init__(self, connection: str, baud: int = 57600, start_trigger: str = "auto"):
+        if start_trigger not in ("auto", "guided_switch"):
+            raise ValueError(f"unknown start_trigger {start_trigger!r}")
+        self.start_trigger = start_trigger
         from pymavlink import mavutil  # imported lazily so the sim works without it
         self.mavutil = mavutil
         self.mav = mavutil.mavlink
@@ -174,13 +177,27 @@ class MavlinkVehicle(Vehicle):
         log.info("waiting for 3D GPS fix...")
         self._wait(lambda: s.gps_fix >= 3 and s.satellites >= 6, 120, "GPS fix")
         self.home = (s.lat, s.lon)
-        self._set_mode("GUIDED")
-        self._wait(lambda: s.mode == "GUIDED", 10, "GUIDED mode")
+        if self.start_trigger == "guided_switch":
+            # Require a real switch *transition* into GUIDED, so a vehicle left in GUIDED
+            # (or a service restart) never launches a mission on its own.
+            log.info("READY. Waiting for the pilot to switch to a non-GUIDED mode, then to GUIDED to start.")
+            while s.mode == "GUIDED" or s.mode == "UNKNOWN":
+                self.update()
+                time.sleep(0.1)
+            while s.mode != "GUIDED":
+                self.update()
+                time.sleep(0.1)
+            log.info("pilot selected GUIDED: starting mission")
+        else:
+            self._set_mode("GUIDED")
+            self._wait(lambda: s.mode == "GUIDED", 10, "GUIDED mode")
         # Pre-arm checks (EKF converged, home set, accels consistent) often take 30-60 s after boot,
         # so keep retrying instead of failing on the first refusal.
         log.info("arming (retrying until pre-arm checks pass)...")
         deadline = time.monotonic() + 90
         while not s.armed:
+            if s.mode != "GUIDED":
+                raise RuntimeError(f"mode changed to {s.mode} before arming: not starting")
             if time.monotonic() > deadline:
                 raise TimeoutError("could not arm within 90 s (see autopilot pre-arm messages above)")
             self.master.arducopter_arm()
