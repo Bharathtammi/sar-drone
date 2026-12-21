@@ -1,6 +1,7 @@
 ﻿# Built-in simulator: no drone, no SITL. Runs in a few seconds.
 vehicle:
   type: sim
+  sim_home: [30.619418, -96.336448]   # takeoff point on open lawn (Texas A&M campus)
 
 search:
   altitude_m: 30
@@ -31,8 +32,8 @@ detector:
   type: fake
   confidence: 0.5
   victims:             # metres north / east of the takeoff point
-    - {north_m: 120, east_m: 35}
-    - {north_m: 60,  east_m: 100}
+    - {north_m: 60,  east_m: 20}
+    - {north_m: 20,  east_m: 95}
 
 voice:
   type: console

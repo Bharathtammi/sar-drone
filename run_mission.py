@@ -19,7 +19,7 @@ from sar.vehicle import MavlinkVehicle, SimVehicle
 def build(cfg, sim_speed=None):
     if cfg.vehicle.type == "sim":
         clock = SimClock(sim_speed)
-        vehicle = SimVehicle(clock, speed_m_s=cfg.search.speed_m_s)
+        vehicle = SimVehicle(clock, home=tuple(cfg.vehicle.sim_home), speed_m_s=cfg.search.speed_m_s)
     else:
         clock = RealClock()
         vehicle = MavlinkVehicle(cfg.vehicle.connection, cfg.vehicle.baud)

@@ -13,6 +13,7 @@ class VehicleCfg:
     type: str = "sim"                          # sim | mavlink
     connection: str = "udp:127.0.0.1:14550"    # SITL; on the Pi e.g. "/dev/serial0"
     baud: int = 57600
+    sim_home: list[float] = field(default_factory=lambda: [30.6187, -96.3365])  # built-in sim takeoff point
 
 
 @dataclass

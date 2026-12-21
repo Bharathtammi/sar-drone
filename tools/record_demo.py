@@ -64,9 +64,14 @@ def main():
     small = [f.resize((args.width, h), Image.LANCZOS) for f in frames]
     # Build one palette from several frames so late additions (red victim markers, trail) keep their colour.
     samples = [small[i] for i in (0, len(small) // 3, 2 * len(small) // 3, -1)]
-    sheet = Image.new("RGB", (args.width * len(samples), h))
+    sheet = Image.new("RGB", (args.width * (len(samples) + 1), h))
     for i, s in enumerate(samples):
         sheet.paste(s, (i * args.width, 0))
+    # Large swatches of the UI's key colours, so small markers (victims, drone) never lose them.
+    ui = ["#ff3b30", "#ffffff", "#58a6ff", "#3fb950", "#e3b341", "#f85149", "#d29922", "#ffb4ab"]
+    sw = h // len(ui) + 1
+    for i, c in enumerate(ui):
+        sheet.paste(Image.new("RGB", (args.width, sw), c), (len(samples) * args.width, i * sw))
     palette = sheet.quantize(colors=args.colors, method=Image.Quantize.MEDIANCUT)
     gif = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in small]
     durations = [round(1000 / args.fps)] * len(gif)
