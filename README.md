@@ -3,6 +3,11 @@
 Autonomous search for missing people: fly a search grid at 30 m, detect a person, confirm at 15 m,
 send their GPS position to the ground station, descend to hover height and play a voice message.
 
+![Ground station during a simulated mission](docs/demo.gif)
+
+*Ground station during a simulated mission (5x speed): search pattern, drone trail and camera footprint,
+two victims confirmed and reported, false alarms rejected, return home.*
+
 ## Hardware
 | Part | Role |
 |---|---|
