@@ -189,7 +189,9 @@ class Mission:
     def _step_search(self):
         for lat, lon in self._detections_on_ground():
             if not self._is_known(lat, lon):
-                log.info("possible person at %.6f, %.6f", lat, lon)
+                s = self.v.state
+                log.info("possible person at %.6f, %.6f (drone %.6f, %.6f alt %.1f m hdg %.0f)",
+                         lat, lon, s.lat, s.lon, s.alt_m, s.heading_deg)
                 self.candidate = Candidate(lat, lon)
                 self._enter(State.INVESTIGATE)
                 return

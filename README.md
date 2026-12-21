@@ -35,7 +35,7 @@ Found victims are written to `victims.jsonl` (with a Google Maps link) and optio
 
 ## Roadmap
 1. [x] Mission state machine + built-in simulator + tests
-2. [ ] Fly it in ArduPilot SITL
+2. [x] Fly it in ArduPilot SITL (found victim, rejected 3 false alarms, battery RTL + landing worked)
 3. [x] ESP32-CAM firmware (MJPEG stream) - written, not yet flashed
 4. [x] Detection size study: search altitude lowered to 30 m ([results](docs/detection_results.md))
 5. [ ] Train aerial person detector on Colab: [open notebook](https://colab.research.google.com/github/Bharathtammi/sar-drone/blob/main/training/train_person_colab.ipynb)

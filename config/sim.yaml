@@ -4,8 +4,8 @@ vehicle:
 
 search:
   altitude_m: 30
-  length_m: 200
-  width_m: 200
+  length_m: 120
+  width_m: 120
   lane_spacing_m: 30
   speed_m_s: 5
 
@@ -32,7 +32,7 @@ detector:
   confidence: 0.5
   victims:             # metres north / east of the takeoff point
     - {north_m: 120, east_m: 35}
-    - {north_m: 60,  east_m: 170}
+    - {north_m: 60,  east_m: 100}
 
 voice:
   type: console

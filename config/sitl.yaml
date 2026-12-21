@@ -1,4 +1,4 @@
-# ArduPilot SITL (e.g. Mission Planner's Simulation tab) with simulated victims.
+﻿# ArduPilot SITL (e.g. Mission Planner's Simulation tab) with simulated victims.
 # For the real drone on the Raspberry Pi, copy this to drone.yaml and change:
 #   vehicle.connection: "/dev/serial0" (Pixhawk TELEM2 -> Pi UART), baud: 921600
 #   camera.type: esp32, detector.type: yolo, voice.type: dfplayer
@@ -9,8 +9,8 @@ vehicle:
 
 search:
   altitude_m: 30       # 50 m makes people too small for the camera (docs/detection_results.md)
-  length_m: 200
-  width_m: 200
+  length_m: 120
+  width_m: 120
   lane_spacing_m: 30   # camera footprint at 30 m is ~39 m wide; 30 m keeps overlap
   speed_m_s: 5
 
@@ -36,7 +36,7 @@ detector:
   type: fake
   victims:
     - {north_m: 120, east_m: 35}
-    - {north_m: 60,  east_m: 170}
+    - {north_m: 60,  east_m: 100}
 
 voice:
   type: console

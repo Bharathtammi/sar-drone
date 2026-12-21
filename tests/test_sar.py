@@ -49,6 +49,14 @@ def test_config_rejects_unsafe_altitudes():
         cfg.validate()
 
 
+def test_warns_when_search_exceeds_battery():
+    cfg = Config()
+    cfg.search.length_m = cfg.search.width_m = 200     # ~1.9 km of lanes -> ~6 min at 5 m/s
+    assert any("battery" in w for w in cfg.validate())
+    cfg.search.length_m = cfg.search.width_m = 100
+    assert not any("battery" in w for w in cfg.validate())
+
+
 def test_shipped_configs_load():
     for name in ("sim.yaml", "sitl.yaml"):
         load_config(ROOT / "config" / name).validate()

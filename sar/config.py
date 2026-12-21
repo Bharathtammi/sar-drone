@@ -45,6 +45,9 @@ class HoverCfg:
 @dataclass
 class SafetyCfg:
     min_battery_pct: float = 30.0
+    # Pure search-pattern flying time one battery can afford, leaving room for takeoff, checking
+    # detections and returning home. SITL (3.3 Ah quad) used ~70 % in ~5 min of mixed flying.
+    max_search_time_s: float = 240.0
     max_altitude_m: float = 60.0
     min_hover_altitude_m: float = 1.5
     arrive_tolerance_m: float = 2.0
@@ -107,6 +110,15 @@ class Config:
     voice: VoiceCfg = field(default_factory=VoiceCfg)
     report: ReportCfg = field(default_factory=ReportCfg)
 
+    def estimated_search_time_s(self) -> float:
+        """Time to fly the lawnmower pattern once (excludes takeoff, checks and RTL)."""
+        import math
+        from .geo import lawnmower
+
+        pts = lawnmower(self.search.length_m, self.search.width_m, self.search.lane_spacing_m)
+        length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        return length / self.search.speed_m_s
+
     def validate(self) -> list[str]:
         """Raise on unsafe settings; return a list of warnings."""
         from .geo import footprint_m
@@ -127,6 +139,10 @@ class Config:
         if self.search.lane_spacing_m > w:
             warnings.append(f"lane_spacing_m={self.search.lane_spacing_m} > camera footprint "
                             f"{w:.0f} m: gaps between lanes will not be seen")
+        est = self.estimated_search_time_s()
+        if est > s.max_search_time_s:
+            warnings.append(f"search pattern needs ~{est / 60:.1f} min of flying but one battery allows "
+                            f"~{s.max_search_time_s / 60:.1f} min: shrink the area or split it into flights")
         if self.hover.altitude_m < 3.0:
             warnings.append("hover below 3 m: downwash/debris risk to the person")
         return warnings
