@@ -130,7 +130,9 @@ function offset(lat, lon, n, e) {
 }
 
 let plan = null;
-let follow = true;
+const followDefault = new URLSearchParams(location.search).get('follow') !== '0';  // ?follow=0: fixed overview
+let follow = followDefault;
+$('follow').checked = followDefault;
 $('follow').onchange = e => follow = e.target.checked;
 map.on('dragstart', () => { follow = false; $('follow').checked = false; });
 
@@ -253,7 +255,7 @@ es.addEventListener('snapshot', e => {
   s.victims.forEach(v => addVictim(v, false));
   if (s.telemetry) applyTelemetry(s.telemetry, false);
 });
-es.addEventListener('plan', e => { reset(); applyPlan(JSON.parse(e.data)); follow = true; $('follow').checked = true; });
+es.addEventListener('plan', e => { reset(); applyPlan(JSON.parse(e.data)); follow = followDefault; $('follow').checked = followDefault; });
 es.addEventListener('telemetry', e => applyTelemetry(JSON.parse(e.data)));
 es.addEventListener('event', e => addEvent(JSON.parse(e.data)));
 es.addEventListener('victim', e => addVictim(JSON.parse(e.data), true));
