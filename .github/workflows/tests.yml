@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt opencv-python-headless
       - run: python -m pytest -v
       - run: bash -n deploy/pi/setup.sh
 

@@ -1,8 +1,8 @@
 """The replay camera must agree with sar.geo: a marker at a known ground position has to appear
 exactly where geo.ground_offset_to_image says, for any heading. Otherwise victim positions are wrong."""
-import numpy as np
 import pytest
 
+np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")
 
 from sar import geo  # noqa: E402
