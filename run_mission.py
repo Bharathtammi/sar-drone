@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import json
 import sys
 
 from sar.config import load_config
@@ -46,6 +47,8 @@ def main():
                          "so the ground station map can follow along")
     ap.add_argument("--gcs", metavar="HOST[:PORT]",
                     help="send telemetry/victims to this ground station (overrides config)")
+    ap.add_argument("--check-config", action="store_true",
+                    help="validate configuration and estimate search time; never connect to hardware")
     args = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
@@ -56,8 +59,19 @@ def main():
         cfg.report.udp_host = host
         if port:
             cfg.report.udp_port = int(port)
-    for w in cfg.validate():
+    warnings = cfg.validate()
+    for w in warnings:
         logging.warning("config: %s", w)
+    if args.check_config:
+        print(json.dumps({
+            "vehicle_type": cfg.vehicle.type,
+            "camera_type": cfg.camera.type,
+            "detector_type": cfg.detector.type,
+            "estimated_search_time_s": round(cfg.estimated_search_time_s(), 2),
+            "warnings": warnings,
+            "note": "Configuration check only; no hardware connection or flight authorization.",
+        }, indent=2))
+        return 0
 
     mission = build(cfg, args.speed)
     try:

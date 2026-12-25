@@ -57,10 +57,21 @@ Checked every 0.2 s, before anything else:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python -m pytest                              # 18 tests (also run on GitHub, with a firmware build)
+.\.venv\Scripts\python -m pytest                              # automated tests (also run on GitHub, with a firmware build)
 .\.venv\Scripts\python run_mission.py                         # built-in simulator (runs instantly)
 ```
 Found victims are written to `victims.jsonl` (with a Google Maps link) and sent to the ground station.
+
+
+
+### Configuration preflight (no hardware)
+Validate a configuration and print its estimated search time and warnings without opening a camera, serial port, or MAVLink connection:
+
+```bash
+python run_mission.py -c config/drone.yaml --check-config
+```
+
+The estimate excludes takeoff, victim confirmation and return-to-launch. A successful configuration check is not a flight approval or a physical safety validation.
 
 ### ArduPilot SITL (real flight-control software)
 Download the Windows SITL build (`ArduCopter.elf` + `cyg*.dll`, rename to `ArduCopter.exe`) from
