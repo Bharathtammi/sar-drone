@@ -46,9 +46,13 @@ sensor noise) and runs the real detector inside the unchanged mission code.
 Findings:
 * Rejected false alarms used to block a 15 m radius for the rest of the mission — ~40 % of the area
   after 8 of them, hiding real people. Now 5 m (false alarms recur on the same object).
-* A persistent look-alike can still pass the 15 m confirmation; a snapshot sent to the operator for a
-  final yes/no would catch it.
+* A persistent look-alike can still pass the 15 m confirmation. **Done:** the drone now holds and sends the
+  operator a snapshot for a final yes/no (see README, "Operator check").
 * With the stock model only ~1/3 of people are found: **the detector, not the mission logic, is the bottleneck.**
+* **Single runs are noisy.** The same world with the operator check gave 3 reported victims when the
+  operator answered in ~2 s, and 6 (1 false) when every check waited 30 s for a timeout: the small change in
+  where the drone flew afterwards changed which borderline (small) people the stock model caught.
+  Compare detectors over several runs (`--seed` = different photos), not one.
 
 ## Conclusions
 1. At 50 m with SVGA and the stock model, a lying person is found in roughly 1 frame in 5,

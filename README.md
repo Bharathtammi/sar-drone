@@ -89,8 +89,9 @@ The drone sends JSON over UDP port 5005: `plan`, `telemetry` (1 Hz), `event`, `v
 
 The answer goes back over the same UDP link (no extra port on the drone); requests and answers are repeated
 until acknowledged, because radio links drop packets. Tested end to end in a real browser over the replay
-world of real drone photos (detector simulated at the labelled people): 16 checks, 15 confirmed, 1 rejected →
-not reported. With YOLO: `tools/replay_test.py ... --gcs 127.0.0.1 --operator --speed 20`.
+world of real drone photos with real YOLO (`tools/replay_test.py ... --gcs 127.0.0.1 --operator --speed 20`):
+every check was answered and acknowledged; with nobody answering, each check fell back to rescue after 30 s.
+A 16-check run (simulated detector) also tested rejection: the rejected detection was not reported.
 The decision endpoint only accepts JSON from the ground station's own page.
 On the real drone this needs a radio link from the Pi to the laptop (Wi-Fi for short range;
 a long-range telemetry radio or 4G modem for real searches).
