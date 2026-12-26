@@ -20,6 +20,8 @@ class Detection:
     confidence: float
     cx: float   # normalised bbox centre, 0..1 left->right
     cy: float   # normalised bbox centre, 0..1 top->bottom
+    w: float = 0.0   # normalised bbox size (0 = unknown, e.g. fake detector)
+    h: float = 0.0
 
 
 # ---------------------------------------------------------------- cameras
@@ -113,6 +115,7 @@ class YoloDetector:
         out = []
         for box in result.boxes:
             x1, y1, x2, y2 = box.xyxy[0].tolist()
-            out.append(Detection(float(box.conf[0]), (x1 + x2) / 2 / w, (y1 + y2) / 2 / h))
+            out.append(Detection(float(box.conf[0]), (x1 + x2) / 2 / w, (y1 + y2) / 2 / h,
+                                 (x2 - x1) / w, (y2 - y1) / h))
         self.last = [(b.xyxy[0].tolist(), float(b.conf[0])) for b in result.boxes]
         return out

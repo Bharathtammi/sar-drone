@@ -50,8 +50,11 @@ def make_voice(cfg):
 class Reporter:
     """Writes each found victim to a JSONL file and sends JSON messages to the ground station via UDP.
 
-    Message types (field "type"): plan, telemetry, event, victim. See groundstation/server.py.
+    Message types (field "type"): plan, telemetry, event, victim, review, review_status.
+    See groundstation/server.py. The ground station answers a review with a "decision" datagram sent
+    back to this socket's address, so no extra port has to be opened on the drone.
     """
+    DECISIONS = ("confirm", "reject")
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -59,6 +62,29 @@ class Reporter:
         if self.sock:
             # allows udp_host to be a broadcast address (e.g. 10.42.0.255 = every laptop on the drone's hotspot)
             self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            self.sock.setblocking(False)
+
+    def can_ask_operator(self) -> bool:
+        return self.sock is not None
+
+    def poll_decisions(self) -> list[dict]:
+        """Operator decisions received since the last call: [{"id": int, "decision": "confirm"|"reject"}]."""
+        out = []
+        while self.sock:
+            try:
+                data, _ = self.sock.recvfrom(4096)
+            except BlockingIOError:
+                break
+            except OSError:      # Windows: "port unreachable" from an earlier send, or nothing sent yet
+                break
+            try:
+                msg = json.loads(data)
+            except ValueError:
+                continue
+            if (isinstance(msg, dict) and msg.get("type") == "decision"
+                    and type(msg.get("id")) is int and msg.get("decision") in self.DECISIONS):
+                out.append({"id": msg["id"], "decision": msg["decision"]})
+        return out
 
     def _send(self, msg: dict):
         if not self.sock:
@@ -81,7 +107,17 @@ class Reporter:
     def event(self, text: str, level: str = "info"):
         self._send({"type": "event", "time": time.strftime("%H:%M:%S"), "text": text, "level": level})
 
-    def report(self, victim_id: int, lat: float, lon: float, detections: int):
+    def review(self, review_id: int, lat: float, lon: float, hits: int, frames: int, confidence: float,
+               timeout_s: float, on_timeout: str, crop: str | None, view: str | None):
+        self._send({"type": "review", "id": review_id, "lat": round(lat, 7), "lon": round(lon, 7),
+                    "hits": hits, "frames": frames, "confidence": round(confidence, 2),
+                    "timeout_s": timeout_s, "on_timeout": on_timeout, "crop": crop, "view": view})
+
+    def review_status(self, review_id: int, status: str):
+        """status: confirmed | rejected | timeout_rescue | timeout_reject | aborted"""
+        self._send({"type": "review_status", "id": review_id, "status": status})
+
+    def report(self, victim_id: int, lat: float, lon: float, detections: int, operator: str | None = None):
         record = {
             "type": "victim",
             "id": victim_id,
@@ -89,6 +125,8 @@ class Reporter:
             "lat": round(lat, 7),
             "lon": round(lon, 7),
             "detections": detections,
+            # who made the final call: "confirmed" by the operator, "no answer" (timeout), or None = automatic
+            "operator": operator,
             "map": f"https://maps.google.com/?q={lat:.7f},{lon:.7f}",
         }
         with open(self.cfg.log_file, "a", encoding="utf-8") as fh:

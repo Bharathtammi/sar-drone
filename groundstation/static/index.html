@@ -32,6 +32,36 @@
     font-size: 12px; background: #1f2a37; color: var(--accent); letter-spacing: .04em; }
   .state.RESCUE, .state.CONFIRM, .state.INVESTIGATE { background: #3a1d1d; color: #ffb4ab; }
   .state.RTL, .state.DONE { background: #2d2614; color: #e3b341; }
+  .state.REVIEW { background: #3a2a0c; color: #ffb02e; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+  /* operator check: the drone holds and waits for a decision */
+  #review { position: fixed; top: 16px; left: 16px; width: 380px; max-width: calc(100% - 32px); z-index: 1100;
+    background: var(--panel); border: 2px solid #ffb02e; border-radius: 12px; padding: 14px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.6); display: none; }
+  #review h3 { margin: 0 0 4px; font-size: 16px; color: #ffb02e; display: flex; justify-content: space-between; }
+  #review .meta { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  #review .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #review figure { margin: 0; }
+  #review figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  #review img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #0b0e12; border-radius: 6px;
+    border: 1px solid var(--line); cursor: zoom-in; }
+  #review img.view { aspect-ratio: 4 / 3; }
+  #review .noimg { grid-column: 1 / -1; padding: 22px; text-align: center; color: var(--muted);
+    border: 1px dashed var(--line); border-radius: 6px; font-size: 13px; }
+  #review .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  #review button { padding: 11px; border-radius: 8px; border: 0; font-weight: 700; font-size: 14px; cursor: pointer; }
+  #review .yes { background: var(--victim); color: #fff; }
+  #review .no { background: #2b3442; color: var(--text); }
+  #review button:disabled { opacity: .45; cursor: default; }
+  #review .timer { font-variant-numeric: tabular-nums; }
+  #review .bar { margin-top: 8px; }
+  #review .bar i { background: #ffb02e; transition: width 1s linear; }
+  #review .msg { font-size: 12px; margin-top: 8px; min-height: 16px; color: var(--muted); }
+  #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 1200; display: none;
+    place-items: center; cursor: zoom-out; }
+  #zoom img { max-width: 92vw; max-height: 92vh; image-rendering: pixelated; }
+  .cand-icon { width: 24px; height: 24px; border-radius: 50%; background: #ffb02e; color: #111;
+    display: grid; place-items: center; font-weight: 800; border: 2px solid #fff; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
   .kv span { display: block; font-size: 11px; color: var(--muted); }
   .kv b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -101,6 +131,18 @@
   </aside>
 </div>
 <div id="alert"></div>
+<div id="review" role="alertdialog" aria-labelledby="reviewTitle">
+  <h3><span id="reviewTitle">Possible person</span><span class="timer" id="reviewTimer"></span></h3>
+  <div class="meta" id="reviewMeta"></div>
+  <div class="imgs" id="reviewImgs"></div>
+  <div class="bar"><i id="reviewBar"></i></div>
+  <div class="btns">
+    <button class="yes" id="reviewYes">✔ Person: rescue</button>
+    <button class="no" id="reviewNo">✖ Not a person</button>
+  </div>
+  <div class="msg" id="reviewMsg"></div>
+</div>
+<div id="zoom"><img alt="zoomed snapshot"></div>
 
 <script>
 const R = 6378137;
@@ -119,7 +161,7 @@ const layers = {
   plan: L.polyline([], { color: '#58a6ff', weight: 2, dashArray: '6 6', opacity: .8 }).addTo(map),
   trail: L.polyline([], { color: '#e3b341', weight: 3, opacity: .9 }).addTo(map),
   footprint: L.polygon([], { color: '#3fb950', weight: 1, fillOpacity: .12 }).addTo(map),
-  home: null, drone: null, victims: {},
+  home: null, drone: null, victims: {}, candidate: null,
 };
 
 const droneIcon = L.divIcon({ className: 'drone-icon', iconSize: [34, 34], iconAnchor: [17, 17],
@@ -235,7 +277,108 @@ function beep() {
   } catch (e) { /* audio blocked until the user clicks the page */ }
 }
 
+// ---------- operator check ----------
+const STATUS_TEXT = {
+  sent_confirm: 'Sent “person” to the drone, waiting for it to confirm…',
+  sent_reject: 'Sent “not a person” to the drone, waiting for it to confirm…',
+  confirmed: 'Drone confirmed: descending to the person.',
+  rejected: 'Drone confirmed: false alarm, resuming search.',
+  timeout_rescue: 'No answer in time: drone treated it as a person.',
+  timeout_reject: 'No answer in time: drone treated it as a false alarm.',
+  aborted: 'Check cancelled (pilot took over or safety return).',
+};
+let review = null, reviewTick = null;
+const isB64 = s => typeof s === 'string' && /^[A-Za-z0-9+/=]+$/.test(s);
+
+function figure(b64, caption, cls) {
+  const f = document.createElement('figure');
+  const img = document.createElement('img');
+  img.src = 'data:image/jpeg;base64,' + b64;
+  img.alt = caption;
+  if (cls) img.className = cls;
+  img.onclick = () => { const z = $('zoom'); z.querySelector('img').src = img.src; z.style.display = 'grid'; };
+  const c = document.createElement('figcaption');
+  c.textContent = caption;
+  f.append(img, c);
+  return f;
+}
+$('zoom').onclick = () => $('zoom').style.display = 'none';
+
+function showReview(r, announce) {
+  review = r;
+  $('reviewTitle').textContent = `Possible person #${Number(r.id)}`;
+  $('reviewMeta').textContent = `Seen in ${Number(r.hits)} of ${Number(r.frames)} frames · best confidence ` +
+    `${Number(r.confidence).toFixed(2)} · drone holding at confirm altitude`;
+  const imgs = $('reviewImgs');
+  imgs.innerHTML = '';
+  if (isB64(r.crop)) imgs.append(figure(r.crop, 'Close-up (click to zoom)'));
+  if (isB64(r.view)) imgs.append(figure(r.view, 'Whole camera view', 'view'));
+  if (!imgs.children.length) {
+    const d = document.createElement('div');
+    d.className = 'noimg';
+    d.textContent = 'No camera image (simulated detector). Decide from the map position.';
+    imgs.append(d);
+  }
+  if (layers.candidate) layers.candidate.remove();
+  layers.candidate = L.marker([r.lat, r.lon], { zIndexOffset: 950, icon: L.divIcon({ className: '',
+    html: '<div class="cand-icon">?</div>', iconSize: [24, 24], iconAnchor: [12, 12] }) })
+    .bindTooltip('Possible person: waiting for operator').addTo(map);
+  setReviewStatus(r.status);
+  $('review').style.display = 'block';
+  clearInterval(reviewTick);
+  reviewTick = setInterval(updateTimer, 500);
+  updateTimer();
+  if (announce) beep();
+}
+
+function updateTimer() {
+  if (!review) return;
+  const left = Math.max(0, review.timeout_s - (Date.now() / 1000 - review.received_at));
+  const auto = review.on_timeout === 'rescue' ? 'rescue' : 'skip';
+  $('reviewTimer').textContent = isClosed(review.status) ? '' : `auto-${auto} in ${Math.ceil(left)} s`;
+  $('reviewBar').style.width = (100 * left / review.timeout_s) + '%';
+}
+
+const isClosed = s => !['pending', 'sent_confirm', 'sent_reject'].includes(s);
+
+function setReviewStatus(status) {
+  if (!review) return;
+  review.status = status;
+  $('reviewMsg').textContent = STATUS_TEXT[status] || '';
+  const closed = isClosed(status);
+  $('reviewYes').disabled = $('reviewNo').disabled = closed;
+  if (closed) {
+    clearInterval(reviewTick); updateTimer();
+    if (layers.candidate) { layers.candidate.remove(); layers.candidate = null; }
+    const id = review.id;
+    setTimeout(() => { if (review && review.id === id) hideReview(); }, 4000);
+  }
+}
+
+function hideReview() {
+  $('review').style.display = 'none';
+  clearInterval(reviewTick);
+  review = null;
+}
+
+async function decide(decision) {
+  if (!review) return;
+  $('reviewMsg').textContent = 'Sending…';
+  try {
+    const res = await fetch('/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: review.id, decision }) });
+    const body = await res.json();
+    if (!res.ok) $('reviewMsg').textContent = 'Not sent: ' + body.message;
+  } catch (e) {
+    $('reviewMsg').textContent = 'Not sent: ground station server unreachable';
+  }
+}
+$('reviewYes').onclick = () => decide('confirm');
+$('reviewNo').onclick = () => decide('reject');
+
 function reset() {
+  hideReview();
+  if (layers.candidate) { layers.candidate.remove(); layers.candidate = null; }
   layers.trail.setLatLngs([]);
   Object.values(layers.victims).forEach(m => m.remove());
   layers.victims = {};
@@ -253,12 +396,22 @@ es.addEventListener('snapshot', e => {
   layers.trail.setLatLngs(s.trail);
   s.events.forEach(addEvent);
   s.victims.forEach(v => addVictim(v, false));
+  const open = (s.reviews || []).filter(r => !isClosed(r.status)).pop();
+  if (open) showReview(open, false);
   if (s.telemetry) applyTelemetry(s.telemetry, false);
 });
 es.addEventListener('plan', e => { reset(); applyPlan(JSON.parse(e.data)); follow = followDefault; $('follow').checked = followDefault; });
 es.addEventListener('telemetry', e => applyTelemetry(JSON.parse(e.data)));
 es.addEventListener('event', e => addEvent(JSON.parse(e.data)));
 es.addEventListener('victim', e => addVictim(JSON.parse(e.data), true));
+es.addEventListener('review', e => {
+  const r = JSON.parse(e.data);
+  showReview(Object.assign({ status: 'pending', received_at: Date.now() / 1000 }, r), true);
+});
+es.addEventListener('review_status', e => {
+  const m = JSON.parse(e.data);
+  if (review && review.id === m.id) setReviewStatus(m.status);
+});
 
 setInterval(() => {
   const age = (Date.now() - lastTelemetry) / 1000;

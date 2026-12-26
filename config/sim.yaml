@@ -15,6 +15,11 @@ confirm:
   min_detections: 3
   window_s: 6
 
+operator:              # ground station shows the snapshot; operator confirms before the drone descends
+  enabled: true
+  timeout_s: 30
+  on_timeout: rescue   # no answer: still go to the person (missing someone costs more than a hover)
+
 hover:
   altitude_m: 3.5      # you can lower to 1.5 (5 ft), but >= 3 m is safer for the person
   duration_s: 20

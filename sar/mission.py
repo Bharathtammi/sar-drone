@@ -3,6 +3,7 @@
 TAKEOFF -> SEARCH (lawnmower @ search alt)
         -> INVESTIGATE (fly over the detection, descend to confirm alt)
         -> CONFIRM (need N detections within a time window, else false alarm)
+        -> REVIEW  (optional: hold, send the snapshot to the ground station, operator confirms/rejects)
         -> RESCUE (report GPS, descend to hover alt, play voice, hover)
         -> RESUME (climb straight up to search alt) -> SEARCH ... -> RTL -> DONE
 
@@ -18,6 +19,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import geo
+from .snapshot import make_snapshot
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +29,7 @@ class State(enum.Enum):
     SEARCH = "SEARCH"
     INVESTIGATE = "INVESTIGATE"
     CONFIRM = "CONFIRM"
+    REVIEW = "REVIEW"
     RESCUE = "RESCUE"
     RESUME = "RESUME"
     RTL = "RTL"
@@ -68,6 +71,7 @@ class Candidate:
     lon: float
     hits: list[tuple[float, float]] = field(default_factory=list)
     frames: int = 0
+    best: tuple = (0.0, None, None)    # (confidence, frame, detection) of the clearest hit, for the operator
 
 
 class Mission:
@@ -93,9 +97,15 @@ class Mission:
         self.abort_reason: str | None = None
         self._hover_reached_at: float | None = None
         self._last_voice = -1e9
+        self._review_id = 0
+        self._review_sent = -1e9
+        self._saved_speed = None
+        self._snapshot = (None, None)
 
     # ------------------------------------------------------------------ helpers
     def _enter(self, state: State):
+        if self.state is not None and state != self.state:
+            getattr(self, f"_on_exit_{self.state.value.lower()}", lambda _next: None)(state)
         if state != self.state:
             log.info("[%7.1fs] %s -> %s", self.clock.now(), self.state and self.state.value, state.value)
             self.reporter.event(f"{self.state.value if self.state else 'START'} → {state.value}")
@@ -119,17 +129,17 @@ class Mission:
     def _current_wp(self):
         return self.waypoints[self.wp_index]
 
-    def _detections_on_ground(self):
-        """Run the detector and project each detection to a GPS position."""
+    def _detections_on_ground(self, frame=None):
+        """Run the detector and project each detection to a GPS position: [(lat, lon, detection)]."""
         s = self.v.state
-        dets = self.detector.detect(self.camera.read())
+        dets = self.detector.detect(frame if frame is not None else self.camera.read())
         out = []
         for d in dets:
             if d.confidence < self.cfg.detector.confidence:
                 continue
             n, e = geo.image_to_ground_offset(d.cx, d.cy, s.alt_m, s.heading_deg,
                                               self.cfg.camera.hfov_deg, self.cfg.camera.vfov_deg)
-            out.append(geo.offset_to_latlon(s.lat, s.lon, n, e))
+            out.append((*geo.offset_to_latlon(s.lat, s.lon, n, e), d))
         return out
 
     def _is_known(self, lat, lon):
@@ -147,6 +157,8 @@ class Mission:
                                                     self.cfg.search.width_m,
                                                     self.cfg.search.lane_spacing_m)]
         log.info("search pattern: %d waypoints", len(self.waypoints))
+        if self.cfg.operator.enabled and not self.reporter.can_ask_operator():
+            log.info("operator check enabled but no ground station configured: the drone decides alone")
         self.reporter.plan(home, self.waypoints, self.cfg.search.altitude_m,
                            self.cfg.camera.hfov_deg, self.cfg.camera.vfov_deg)
         self._enter(State.TAKEOFF)
@@ -205,7 +217,7 @@ class Mission:
         self._goto(*self._current_wp(), self.cfg.search.altitude_m)
 
     def _step_search(self):
-        for lat, lon in self._detections_on_ground():
+        for lat, lon, _ in self._detections_on_ground():
             if not self._is_known(lat, lon):
                 s = self.v.state
                 log.info("possible person at %.6f, %.6f (drone %.6f, %.6f alt %.1f m hdg %.0f)",
@@ -239,24 +251,84 @@ class Mission:
         c = self.candidate
         cc = self.cfg.confirm
         c.frames += 1
-        near = [(lat, lon) for lat, lon in self._detections_on_ground()
+        frame = self.camera.read()
+        near = [(lat, lon, d) for lat, lon, d in self._detections_on_ground(frame)
                 if geo.distance_m(lat, lon, c.lat, c.lon) <= cc.refine_radius_m]
         if near:
-            c.hits.append(near[0])   # at most one hit per frame
+            lat, lon, d = near[0]    # at most one hit per frame
+            c.hits.append((lat, lon))
+            if d.confidence > c.best[0]:
+                c.best = (d.confidence, frame, d)
         if (c.frames >= cc.min_frames and len(c.hits) >= cc.min_detections
                 and len(c.hits) / c.frames >= cc.min_hit_ratio):
             c.lat = sum(h[0] for h in c.hits) / len(c.hits)
             c.lon = sum(h[1] for h in c.hits) / len(c.hits)
-            victim = Victim(len(self.victims) + 1, c.lat, c.lon, len(c.hits))
-            self.victims.append(victim)
-            # report BEFORE descending, so the position is out even if something goes wrong lower down
-            self.reporter.report(victim.id, victim.lat, victim.lon, victim.detections)
-            self._enter(State.RESCUE)
+            if self.cfg.operator.enabled and self.reporter.can_ask_operator():
+                self._enter(State.REVIEW)
+            else:
+                self._accept_victim(None)
         elif self._elapsed() > self.cfg.confirm.window_s:
             log.info("not confirmed (%d hits in %d frames): false alarm", len(c.hits), c.frames)
-            self.reporter.event(f"false alarm rejected ({len(c.hits)}/{c.frames} frames)")
-            self.false_alarms.append((c.lat, c.lon))
-            self._enter(State.RESUME)
+            self._reject(f"false alarm rejected ({len(c.hits)}/{c.frames} frames)")
+
+    def _accept_victim(self, operator):
+        c = self.candidate
+        victim = Victim(len(self.victims) + 1, c.lat, c.lon, len(c.hits))
+        self.victims.append(victim)
+        # report BEFORE descending, so the position is out even if something goes wrong lower down
+        self.reporter.report(victim.id, victim.lat, victim.lon, victim.detections, operator)
+        self._enter(State.RESCUE)
+
+    def _reject(self, text):
+        self.reporter.event(text)
+        self.false_alarms.append((self.candidate.lat, self.candidate.lon))
+        self._enter(State.RESUME)
+
+    # The drone holds at confirm altitude (GUIDED keeps the last target) while the operator looks.
+    def _on_enter_review(self):
+        self._review_id += 1
+        self._review_sent = -1e9
+        c = self.candidate
+        self._snapshot = make_snapshot(c.best[1], c.best[2])
+        log.info("asking operator to check candidate #%d (%d/%d frames)", self._review_id, len(c.hits), c.frames)
+        self.reporter.event(f"possible person: waiting for operator (auto-{self.cfg.operator.on_timeout} "
+                            f"in {self.cfg.operator.timeout_s:.0f} s)", "warning")
+        # simulator running faster than real time: slow to real time so a human can answer
+        if getattr(self.clock, "speed", None):
+            self._saved_speed, self.clock.speed = self.clock.speed, 1.0
+
+    def _on_exit_review(self, next_state):
+        if self._saved_speed is not None:
+            self.clock.speed, self._saved_speed = self._saved_speed, None
+        if next_state not in (State.RESCUE, State.RESUME):      # left by a safety abort / pilot takeover
+            self.reporter.review_status(self._review_id, "aborted")
+
+    def _step_review(self):
+        op, c = self.cfg.operator, self.candidate
+        for d in self.reporter.poll_decisions():
+            if d["id"] != self._review_id:
+                continue                                    # late answer to an older request
+            if d["decision"] == "confirm":
+                log.info("operator CONFIRMED candidate #%d", self._review_id)
+                self.reporter.review_status(self._review_id, "confirmed")
+                self._accept_victim("confirmed")
+            else:
+                log.info("operator REJECTED candidate #%d", self._review_id)
+                self.reporter.review_status(self._review_id, "rejected")
+                self._reject("operator rejected the detection: false alarm")
+            return
+        if self._elapsed() > op.timeout_s:
+            log.warning("no operator answer in %.0f s: %s", op.timeout_s, op.on_timeout)
+            self.reporter.review_status(self._review_id, f"timeout_{op.on_timeout}")
+            if op.on_timeout == "rescue":
+                self._accept_victim("no answer")
+            else:
+                self._reject("no operator answer: treated as false alarm")
+            return
+        if self.clock.now() - self._review_sent >= op.resend_s:
+            self._review_sent = self.clock.now()
+            self.reporter.review(self._review_id, c.lat, c.lon, len(c.hits), c.frames, c.best[0],
+                                 op.timeout_s, op.on_timeout, *self._snapshot)
 
     def _on_enter_rescue(self):
         self._hover_reached_at = None

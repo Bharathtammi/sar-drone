@@ -43,6 +43,18 @@ class ConfirmCfg:
 
 
 @dataclass
+class OperatorCfg:
+    # After the automatic check passes, hold at confirm altitude and send the camera snapshot to the
+    # ground station; the operator confirms or rejects it. Needs report.udp_host (else skipped).
+    enabled: bool = False
+    timeout_s: float = 30.0
+    # No answer in time (radio lost, operator busy): "rescue" = treat as a person (missing a real person
+    # costs more than a wasted hover), "reject" = treat as a false alarm.
+    on_timeout: str = "rescue"
+    resend_s: float = 2.0           # UDP can drop packets: repeat the request until answered
+
+
+@dataclass
 class HoverCfg:
     altitude_m: float = 3.5         # keep >= 3 m: rotor downwash can hurt an injured person
     duration_s: float = 20.0
@@ -111,6 +123,7 @@ class Config:
     vehicle: VehicleCfg = field(default_factory=VehicleCfg)
     search: SearchCfg = field(default_factory=SearchCfg)
     confirm: ConfirmCfg = field(default_factory=ConfirmCfg)
+    operator: OperatorCfg = field(default_factory=OperatorCfg)
     hover: HoverCfg = field(default_factory=HoverCfg)
     safety: SafetyCfg = field(default_factory=SafetyCfg)
     camera: CameraCfg = field(default_factory=CameraCfg)
@@ -141,6 +154,8 @@ class Config:
             raise ValueError(f"hover.altitude_m must be >= {s.min_hover_altitude_m}")
         if not (self.hover.altitude_m < self.confirm.altitude_m < self.search.altitude_m):
             raise ValueError("altitudes must satisfy hover < confirm < search")
+        if self.operator.on_timeout not in ("rescue", "reject"):
+            raise ValueError("operator.on_timeout must be 'rescue' or 'reject'")
 
         warnings = []
         w, _ = footprint_m(self.search.altitude_m, self.camera.hfov_deg, self.camera.vfov_deg)

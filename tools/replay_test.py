@@ -71,6 +71,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0, help="which photos make up the world")
     ap.add_argument("--gcs", help="ground station host to stream to")
     ap.add_argument("--speed", type=float, default=None, help="sim speed-up when watching on the gcs")
+    ap.add_argument("--operator", action="store_true",
+                    help="with --gcs: ask the ground station operator to confirm each person (real snapshots)")
     ap.add_argument("--out", default="docs/replay")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)-7s %(message)s")
@@ -91,6 +93,7 @@ def main():
     (out / "victims.jsonl").unlink(missing_ok=True)
     if args.gcs:
         cfg.report.udp_host = args.gcs
+        cfg.operator.enabled = args.operator
 
     clock = SimClock(args.speed)
     home = (30.619418, -96.336448)

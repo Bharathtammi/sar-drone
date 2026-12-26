@@ -33,6 +33,7 @@ Wiring, Pi setup script, Pixhawk parameters and bench-test procedure: **[docs/ra
 ## Mission flow
 ```
 TAKEOFF → SEARCH @30 m → INVESTIGATE (fly over, descend to 15 m) → CONFIRM (≥3 hits in ≥40 % of frames)
+        → REVIEW (hold; operator confirms on the ground station, 30 s)
         → RESCUE (report GPS, hover 3.5 m, voice) → RESUME (climb straight up) → SEARCH … → RTL
 ```
 On the real drone the mission **never starts by itself**: it waits until the pilot flips the RC mode switch into GUIDED.
@@ -47,6 +48,7 @@ Checked every 0.2 s, before anything else:
 | Search at **30 m**, not 50 m | [Detection study](docs/detection_results.md) on 13k labelled people in real drone images: a stock model needs a person ≥ ~35 px. With the ESP32-CAM that means ≤ 30 m. |
 | **Aerial-trained** detector | Stock COCO models miss small people; fine-tuning on VisDrone ([notebook](training/train_person_colab.ipynb)) targets 10–15 px people. |
 | **Two-stage confirmation** (15 m, ≥40 % of frames) | In simulation, three random false hits were enough to "confirm" a victim. Real people are seen in most frames, noise is not. |
+| **Operator confirms** before the drone descends | The replay test showed one look-alike object passing the automatic check. The drone now holds and sends the operator a close-up (native resolution: at 15 m a person is only ~20 × 70 px) plus the whole view; one click confirms or rejects. No answer in 30 s → it still goes to the person, because missing someone costs more than a wasted hover. |
 | Report GPS **before** descending | The position reaches the ground station even if something goes wrong lower down. |
 | Hover at **3.5 m** (configurable, min 1.5 m) | Rotor downwash and debris at 1.5 m can hurt an injured person. |
 | False alarms block only **5 m**, victims 15 m | The [replay test](docs/detection_results.md#replay-test-full-mission-over-real-drone-photos) (real photos, real YOLO) showed a 15 m block around rejected false alarms hid ~40 % of the area; fixing it found more people and reported no false victims in that run. |
@@ -57,7 +59,7 @@ Checked every 0.2 s, before anything else:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python -m pytest                              # 18 tests (also run on GitHub, with a firmware build)
+.\.venv\Scripts\python -m pytest                              # 29 tests (also run on GitHub, with a firmware build)
 .\.venv\Scripts\python run_mission.py                         # built-in simulator (runs instantly)
 ```
 Found victims are written to `victims.jsonl` (with a Google Maps link) and sent to the ground station.
@@ -79,7 +81,17 @@ with an alert and beep when a victim is confirmed. Python standard library only.
 .\.venv\Scripts\python groundstation\server.py                     # then open http://127.0.0.1:8080
 .\.venv\Scripts\python run_mission.py --speed 5 --gcs 127.0.0.1    # demo mission at 5x real time
 ```
-The drone sends JSON over UDP port 5005: `plan`, `telemetry` (1 Hz), `event`, `victim`.
+The drone sends JSON over UDP port 5005: `plan`, `telemetry` (1 Hz), `event`, `victim`, `review`.
+
+**Operator check.** When the drone is sure enough, it holds at 15 m and the ground station shows the snapshot:
+
+![Operator check: close-up of a possible person, whole camera view, confirm or reject](docs/operator_check.jpg)
+
+The answer goes back over the same UDP link (no extra port on the drone); requests and answers are repeated
+until acknowledged, because radio links drop packets. Tested end to end in a real browser over the replay
+world of real drone photos (detector simulated at the labelled people): 16 checks, 15 confirmed, 1 rejected →
+not reported. With YOLO: `tools/replay_test.py ... --gcs 127.0.0.1 --operator --speed 20`.
+The decision endpoint only accepts JSON from the ground station's own page.
 On the real drone this needs a radio link from the Pi to the laptop (Wi-Fi for short range;
 a long-range telemetry radio or 4G modem for real searches).
 
@@ -108,8 +120,9 @@ tests/          unit + full-mission simulation tests
 6. [x] Ground station: live map and victim alerts
 7. [x] Raspberry Pi setup kit: wiring, setup script, service, Pixhawk params; pilot-switch start tested in SITL
 8. [x] Replay test: full mission over real labelled drone photos with real YOLO
-9. [ ] Bench test on hardware (props off)
-10. [ ] Tethered / low-altitude field tests
+9. [x] Operator check: snapshot to the ground station, confirm/reject before descending
+10. [ ] Bench test on hardware (props off)
+11. [ ] Tethered / low-altitude field tests
 
 ## Safety
 * Configure the Pixhawk geofence (`FENCE_ENABLE`, `FENCE_ALT_MAX=60`) and battery failsafe — don't rely only on this code.
